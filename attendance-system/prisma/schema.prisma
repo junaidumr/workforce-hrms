@@ -1,0 +1,228 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SystemRole {
+  ADMIN
+  MANAGER
+  EMPLOYEE
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+}
+
+enum AttendanceStatus {
+  ON_TIME
+  LATE
+  ABSENT
+}
+
+enum LeaveStage {
+  MANAGER
+  HR_REVIEW
+  FINANCE
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AuditType {
+  CHECKIN
+  LEAVE
+  ALERT
+  AUTH
+  USER
+}
+
+enum NotificationType {
+  LEAVE_REQUEST
+  LEAVE_APPROVED
+  LEAVE_REJECTED
+  LATE_ARRIVAL
+  SYSTEM
+}
+
+model SuperAdmin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Department {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  employees Employee[]
+}
+
+model Employee {
+  id               String             @id
+  name             String
+  role             String
+  email            String             @unique
+  passwordHash     String
+  systemRole       SystemRole         @default(EMPLOYEE)
+  status           EmployeeStatus     @default(ACTIVE)
+  photo            String?
+  phone            String?
+  address          String?
+  location         String?
+  employmentType   String             @default("Full-Time")
+  joinedAt         DateTime?
+  performanceScore Int?
+  departmentId     String
+  department       Department         @relation(fields: [departmentId], references: [id])
+  managerId        String?
+  manager          Employee?          @relation("ManagerReports", fields: [managerId], references: [id])
+  directReports    Employee[]         @relation("ManagerReports")
+  attendance       AttendanceRecord[]
+  leaveRequests    LeaveRequest[]
+  leaveBalances    LeaveBalance[]
+  auditLogs        AuditLog[]
+  remarks          EmployeeRemark[]   @relation("EmployeeRemarks")
+  remarksAuthored  EmployeeRemark[]   @relation("RemarkAuthor")
+  notifications    Notification[]
+  reviewedLeaves   LeaveRequest[]     @relation("LeaveReviewer")
+  createdAt        DateTime           @default(now())
+}
+
+model AttendanceRecord {
+  id         String           @id @default(cuid())
+  employeeId String
+  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime         @db.Date
+  checkIn    String?
+  checkOut   String?
+  checkInAt  DateTime?
+  checkOutAt DateTime?
+  status     AttendanceStatus
+  hours      String           @default("00:00")
+  location   String?
+  checkInIp  String?
+  isRemote   Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+
+  @@unique([employeeId, date])
+}
+
+model LeaveRequest {
+  id           String      @id @default(cuid())
+  employeeId   String
+  employee     Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type         String
+  reason       String?
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  days         Int
+  stage        LeaveStage  @default(MANAGER)
+  status       LeaveStatus @default(PENDING)
+  reviewedById String?
+  reviewedBy   Employee?   @relation("LeaveReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewNote   String?
+  createdAt    DateTime    @default(now())
+}
+
+model LeaveBalance {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type       String
+  used       Int
+  total      Int
+
+  @@unique([employeeId, type])
+}
+
+model AuditLog {
+  id         String    @id @default(cuid())
+  employeeId String?
+  employee   Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  name       String?
+  action     String
+  detail     String?
+  time       String?
+  dept       String?
+  type       AuditType
+  createdAt  DateTime  @default(now())
+}
+
+model LeavePolicy {
+  id        String @id @default(cuid())
+  content   String
+  sortOrder Int    @default(0)
+}
+
+model EmployeeRemark {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation("EmployeeRemarks", fields: [employeeId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     Employee @relation("RemarkAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  content    String
+  createdAt  DateTime @default(now())
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  employeeId String
+  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type       NotificationType
+  title      String
+  message    String
+  read       Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+}
+
+model SystemSettings {
+  id                       String   @id @default("default")
+  companyName              String   @default("WorkForce HRMS")
+  companyAddress           String?
+  companyLogoUrl           String?
+  timezone                 String   @default("Asia/Karachi")
+  workStartHour            Int      @default(9)
+  workStartMinute          Int      @default(0)
+  workEndHour              Int      @default(17)
+  workEndMinute            Int      @default(0)
+  lateGraceMinutes         Int      @default(15)
+  emailAlertsEnabled       Boolean  @default(true)
+  emailOnLeaveRequest      Boolean  @default(true)
+  emailOnLateArrival       Boolean  @default(true)
+  emailOnLeaveApproved     Boolean  @default(true)
+  smsRemindersEnabled      Boolean  @default(false)
+  smsReminderMinutesBefore Int      @default(30)
+  passwordMinLength        Int      @default(8)
+  passwordRequireUppercase Boolean  @default(true)
+  passwordRequireNumber    Boolean  @default(true)
+  passwordRequireSpecial   Boolean  @default(false)
+  require2faForAdmins      Boolean  @default(false)
+  sessionTimeoutMinutes    Int      @default(480)
+  allowRemoteCheckIn       Boolean  @default(true)
+  autoMarkAbsentAfterHours Int      @default(4)
+  maxLeaveDaysPerRequest   Int      @default(30)
+  defaultAnnualLeaveDays   Int      @default(15)
+  defaultSickLeaveDays     Int      @default(5)
+  auditLogRetentionDays    Int      @default(90)
+  webhookUrl               String?
+  updatedAt                DateTime @updatedAt
+}
+
+model Holiday {
+  id          String   @id @default(cuid())
+  name        String
+  date        DateTime @db.Date
+  isRecurring Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
