@@ -1,0 +1,18 @@
+services:
+  attendance-system-db:
+    container_name: attendance-system-db
+    image: postgres:14.2
+    restart: always
+    environment: 
+      POSTGRES_DB: "attendance_system_db"
+      POSTGRES_USER: "root"
+      POSTGRES_PASSWORD: "root"
+    ports:
+      - "5432:5432"
+    expose:
+      - "5432"
+    volumes:
+      - vol-attendance-system-db:/var/lib/postgresql/data
+
+volumes:
+  vol-attendance-system-db:
